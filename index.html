@@ -408,6 +408,10 @@
         const sign = t.taiex_change >= 0 ? "+" : "";
         chgEl.textContent = `${sign}${t.taiex_change} (${sign}${t.taiex_change_pct}%)`;
         chgEl.className = t.taiex_change >= 0 ? "up" : "down";
+      } else {
+        document.getElementById("taiex").textContent = "--";
+        document.getElementById("taiex-chg").textContent = "--";
+        document.getElementById("taiex-chg").className = "";
       }
       if (t.otc_price !== null && t.otc_price !== undefined) {
         document.getElementById("otc-idx").textContent = Number(t.otc_price).toFixed(2);
@@ -415,12 +419,18 @@
         const oSign = t.otc_change >= 0 ? "+" : "";
         oChgEl.textContent = `${oSign}${t.otc_change} (${oSign}${t.otc_change_pct}%)`;
         oChgEl.className = t.otc_change >= 0 ? "up" : "down";
+      } else {
+        document.getElementById("otc-idx").textContent = "--";
+        document.getElementById("otc-chg").textContent = "--";
+        document.getElementById("otc-chg").className = "";
       }
       if (t.txf_spread !== null && t.txf_spread !== undefined) {
         document.getElementById("spread-wrap").style.display = "inline";
         const spEl = document.getElementById("spread");
         spEl.textContent = (t.txf_spread >= 0 ? "+" : "") + t.txf_spread;
         spEl.className = t.txf_spread >= 0 ? "up" : "down";
+      } else {
+        document.getElementById("spread-wrap").style.display = "none";
       }
 
       if (snap.sector_board && snap.sector_board.length > 0) {
@@ -444,6 +454,8 @@
           <span class="b-chip otc"><b>上櫃</b> <span class="up">漲${bo.up || 0}</span> / <span class="down">跌${bo.down || 0}</span>（<span class="up">漲停${bo.limit_up || 0}</span> <span class="down">跌停${bo.limit_down || 0}</span>）</span>
           <span style="font-size:11px; color:#94a3b8;">${filterTxt}${snap.radar.updated_at ? "｜快照 " + snap.radar.updated_at : ""}</span>
         `;
+      } else {
+        document.getElementById("breadth-items").innerHTML = `<span class="b-chip">該日期無全市場廣度快照紀錄</span>`;
       }
 
       if (candles.length > 0) {
