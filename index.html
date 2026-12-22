@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>台股雙市場 5分K AI 文字直播</title>
+  <title>台股文字直播</title>
   <style>
     :root {
       --bg: #0b1120;
@@ -25,7 +25,6 @@
     .live-badge { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; font-size: 15px; }
     .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--up); animation: pulse 1.6s infinite; }
     @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
-    .readonly-tag { font-size: 10px; background: #0f766e; color: #ccfbf1; padding: 2px 6px; border-radius: 999px; font-weight: 700; }
     .ticker { font-size: 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
     .up { color: var(--up); font-weight: 700; }
     .down { color: var(--down); font-weight: 700; }
@@ -137,8 +136,7 @@
   <header>
     <div class="live-badge">
       <span class="dot"></span>
-      <span id="site-title">台股雙市場 5分K AI 文字直播</span>
-      <span class="readonly-tag">唯讀觀眾版</span>
+      <span id="site-title">台股文字直播</span>
     </div>
     <div class="ticker">
       <span>加權 <b id="taiex">--</b> <span id="taiex-chg">--</span></span>
@@ -219,7 +217,7 @@
   <div class="modal-backdrop" id="radar-modal">
     <div class="modal-box">
       <div class="modal-head">
-        <b>🔥 上市櫃全市場雷達：強弱勢前 50 ＆ 5分急拉（唯讀觀眾版）</b>
+        <b>🔥 上市櫃全市場雷達：強弱勢前 50 ＆ 5分急拉</b>
         <button class="secondary" onclick="closeRadarModal()">關閉</button>
       </div>
       <div class="modal-body">
