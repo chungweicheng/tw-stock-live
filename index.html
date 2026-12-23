@@ -82,6 +82,8 @@
     .drivers-row { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
     .driver-chip { font-size: 11px; background: #0f172a; border: 1px solid #334155; color: #cbd5e1; padding: 3px 8px; border-radius: 6px; }
     .driver-chip.otc { border-color: var(--otc); color: #e9d5ff; }
+    .driver-chip.alert-sell { border-color: #f59e0b; background: rgba(245, 158, 11, 0.14); color: #fde68a; }
+    .driver-chip.alert-buy { border-color: #38bdf8; background: rgba(56, 189, 248, 0.14); color: #bae6fd; }
 
     .timeline-header { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
     .timeline-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 4px; }
@@ -284,24 +286,108 @@
     let hoverIndex = -1;
     let autoFollow = true;
     let barHitBoxes = [];
-    let pollSecondsLeft = 90;
+    let isFetchingLive = false;
+    let lastCommitSha = "";
+    let lastPublishedAt = "";
+    let nextSyncTargetMs = Date.now() + 60000;
+    let nextSyncLabel = "";
+    let lagRetryAttempt = 0;
+    const LAG_RETRY_DELAYS_SEC = [15, 25, 35];
 
-    function getPollIntervalSec() {
-      const now = new Date();
-      // 以台灣時間 UTC+8 判斷是否盤中
-      const twMs = now.getTime() + (now.getTimezoneOffset() + 480) * 60000;
-      const tw = new Date(twMs);
-      const day = tw.getDay();
-      const hhmm = tw.getHours() * 100 + tw.getMinutes();
-      if (day >= 1 && day <= 5 && hhmm >= 855 && hhmm <= 1340) {
-        return 90;   // 盤中每 90 秒同步一次（40次/小時，安全低於 GitHub 60次/小時 匿名上限）
-      }
-      return 300;    // 非盤中每 5 分鐘檢查一次
+    function getTaiwanDate(nowMs = Date.now()) {
+      const d = new Date(nowMs);
+      return new Date(d.getTime() + (d.getTimezoneOffset() + 480) * 60000);
     }
 
-    async function fetchJsonFromGitHub(filePath) {
+    function isTaiwanMarketHours(nowMs = Date.now()) {
+      const tw = getTaiwanDate(nowMs);
+      const day = tw.getDay();
+      const hhmm = tw.getHours() * 100 + tw.getMinutes();
+      return day >= 1 && day <= 5 && hhmm >= 900 && hhmm <= 1338;
+    }
+
+    function computeNext5mSchedule(nowMs = Date.now()) {
+      // 盤中對齊台灣時間每根 5分K 收線後 +18 秒（09:05:18、09:10:18、09:15:18...）
+      const tw = getTaiwanDate(nowMs);
+      if (isTaiwanMarketHours(nowMs)) {
+        const curMin = tw.getMinutes();
+        const curSec = tw.getSeconds();
+        const remMin = 5 - (curMin % 5);
+        // 若剛過整點不到 18 秒（例如 09:05:05），直接對齊本根收線 +18 秒
+        let addSec;
+        let targetBarMin = Math.floor(curMin / 5) * 5;
+        if (curMin % 5 === 0 && curSec < 18) {
+          addSec = 18 - curSec;
+        } else {
+          addSec = remMin * 60 - curSec + 18;
+          targetBarMin = (Math.floor(curMin / 5) + 1) * 5;
+        }
+        const targetTw = new Date(tw.getTime() + addSec * 1000);
+        const hh = String(targetTw.getHours()).padStart(2, "0");
+        const mm = String(Math.floor(targetTw.getMinutes() / 5) * 5).padStart(2, "0");
+        return {
+          targetMs: nowMs + Math.max(5, addSec) * 1000,
+          label: `下根 5分K (${hh}:${mm})`,
+        };
+      }
+      // 非盤中維持每 120 秒以實際時鐘自動檢查（模擬測試也會自動更新）
+      return {
+        targetMs: nowMs + 120 * 1000,
+        label: "自動同步",
+      };
+    }
+
+    function scheduleNextSync(gotNewData = false, isManual = false) {
+      const nowMs = Date.now();
+      if (gotNewData || isManual || !isTaiwanMarketHours(nowMs)) {
+        lagRetryAttempt = 0;
+        const sched = computeNext5mSchedule(nowMs);
+        nextSyncTargetMs = sched.targetMs;
+        nextSyncLabel = sched.label;
+      } else if (lagRetryAttempt < LAG_RETRY_DELAYS_SEC.length) {
+        // 剛到 5分K 收線時間但 GitHub 還在等 AI/上傳完成，短暫追檢最多 3 次
+        const waitSec = LAG_RETRY_DELAYS_SEC[lagRetryAttempt];
+        lagRetryAttempt += 1;
+        nextSyncTargetMs = nowMs + waitSec * 1000;
+        nextSyncLabel = "等待新 5分K 上架重檢";
+      } else {
+        lagRetryAttempt = 0;
+        const sched = computeNext5mSchedule(nowMs);
+        nextSyncTargetMs = sched.targetMs;
+        nextSyncLabel = sched.label;
+      }
+    }
+
+    async function fetchLatestDataBranchSha() {
+      const url = `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/commits/${encodeURIComponent(GH_DATA_BRANCH)}?_=${Date.now()}`;
+      try {
+        const res = await fetch(url, {
+          headers: { Accept: "application/vnd.github+json" },
+          cache: "no-store",
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.sha) return data.sha;
+        }
+      } catch (e) {}
+      return "";
+    }
+
+    async function fetchJsonFromGitHub(filePath, preferredSha = "") {
       const encoded = filePath.split("/").map(encodeURIComponent).join("/");
-      // 管道 1：GitHub Contents API（0 秒即時無快取延遲）
+
+      // 管道 1（最穩零延遲）：使用最新 commit SHA 向 raw.githubusercontent.com 抓取不可變版本，0 秒繞過 Fastly 5 分鐘快取與 1MB 限制
+      if (preferredSha) {
+        try {
+          const shaUrl = `https://raw.githubusercontent.com/${GH_OWNER}/${GH_REPO}/${encodeURIComponent(preferredSha)}/${encoded}`;
+          const resSha = await fetch(shaUrl, { cache: "no-store" });
+          if (resSha.ok) {
+            return await resSha.json();
+          }
+        } catch (e) {}
+      }
+
+      // 管道 2：GitHub Contents API（即時無分支快取）
       const apiUrl = `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/contents/${encoded}?ref=${encodeURIComponent(GH_DATA_BRANCH)}`;
       try {
         const res = await fetch(apiUrl, {
@@ -313,7 +399,7 @@
         }
       } catch (e) {}
 
-      // 管道 2：raw.githubusercontent.com（無限流量 CDN 備援，防共用 IP 觸及 API 限流）
+      // 管道 3：raw.githubusercontent.com 分支備援（防共用 IP 觸及 API 匿名上限）
       const rawUrl = `https://raw.githubusercontent.com/${GH_OWNER}/${GH_REPO}/${encodeURIComponent(GH_DATA_BRANCH)}/${encoded}?t=${Date.now()}`;
       const res2 = await fetch(rawUrl, { cache: "no-store" });
       if (res2.ok) {
@@ -323,10 +409,31 @@
     }
 
     async function fetchLiveSnapshot(isManual = false) {
+      if (isFetchingLive) return;
+      isFetchingLive = true;
       const btn = document.getElementById("manual-refresh-btn");
-      if (isManual && btn) btn.textContent = "🔄 讀取中...";
+      if (btn) btn.textContent = "🔄 同步中...";
+      countdownEl.textContent = "正在同步最新 5分K...";
+
+      let gotNewData = false;
       try {
-        const snap = await fetchJsonFromGitHub("live_data.json");
+        const latestSha = await fetchLatestDataBranchSha();
+        // 若 commit SHA 完全未變且不是手動強制重載，直接判定尚無新 5分K，不浪費流量
+        if (!isManual && latestSha && lastCommitSha && latestSha === lastCommitSha && liveSnapshot) {
+          syncStatusEl.textContent = `資料更新：${liveSnapshot.published_at || "--"}（交易日 ${liveSnapshot.trade_date || "--"}｜已為最新）`;
+          syncStatusEl.className = "status-ok";
+          gotNewData = false;
+          return;
+        }
+
+        const snap = await fetchJsonFromGitHub("live_data.json", latestSha);
+        const newPubAt = snap.published_at || "";
+        if ((latestSha && latestSha !== lastCommitSha) || (newPubAt && newPubAt !== lastPublishedAt)) {
+          gotNewData = true;
+        }
+        if (latestSha) lastCommitSha = latestSha;
+        if (newPubAt) lastPublishedAt = newPubAt;
+
         liveSnapshot = snap;
         populateDateDropdown(snap);
 
@@ -351,7 +458,8 @@
         syncStatusEl.textContent = `尚未取得直播資料（主播尚未發布或網路暫時中斷）：${e.message}`;
         syncStatusEl.className = "status-warn";
       } finally {
-        pollSecondsLeft = getPollIntervalSec();
+        isFetchingLive = false;
+        scheduleNextSync(gotNewData, isManual);
         if (btn) btn.textContent = "🔄 立即刷新";
       }
     }
@@ -381,7 +489,7 @@
       syncStatusEl.textContent = `正在載入歷史交易日 ${val}...`;
       syncStatusEl.className = "status-warn";
       try {
-        const hist = await fetchJsonFromGitHub(`days/${val}.json`);
+        const hist = await fetchJsonFromGitHub(`days/${val}.json`, lastCommitSha);
         applySnapshot(hist, false);
         syncStatusEl.textContent = `📅 歷史回顧：${val}（發布於 ${hist.published_at || "--"}）`;
         syncStatusEl.className = "status-ok";
@@ -545,6 +653,18 @@
       if (b) {
         document.getElementById("sel-headline").textContent = b.headline;
         document.getElementById("sel-body").textContent = b.broadcast_text;
+        const ta = b.tape_alerts || (c.radar_summary && c.radar_summary.tape_alerts) || {};
+        const alertChips = [];
+        const fmtAlert = (items, label, cls) => {
+          if (!items || items.length === 0) return;
+          const names = items.map(x => `${x.name}(${x.code}) ${x.change_pct >= 0 ? "+" : ""}${x.change_pct}%`).join("、");
+          alertChips.push(`<span class="driver-chip ${cls}"><b>${label}</b>｜${names}</span>`);
+        };
+        fmtAlert(ta.limit_up_opened, "⚠️ 漲停打開", "alert-sell");
+        fmtAlert(ta.strong_stock_large_sell, "⚠️ 強勢股大單賣出", "alert-sell");
+        fmtAlert(ta.limit_down_opened, "⚡ 跌停打開", "alert-buy");
+        fmtAlert(ta.weak_stock_large_buy, "⚡ 弱勢股大單買進", "alert-buy");
+
         const driversHtml = (b.sector_drivers || []).map(d => {
           const isOtc = d.is_otc;
           const metric = isOtc
@@ -553,7 +673,7 @@
           const leadersTxt = (d.leaders || []).map(l => `${l.name}${l.code ? "(" + l.code + ")" : ""} ${l.change_pct >= 0 ? "+" : ""}${l.change_pct}%`).join("、");
           return `<span class="driver-chip ${isOtc ? "otc" : ""}"><b>${d.sector}</b>｜${metric}${leadersTxt ? "｜" + leadersTxt : ""}</span>`;
         }).join("");
-        document.getElementById("sel-drivers").innerHTML = driversHtml;
+        document.getElementById("sel-drivers").innerHTML = alertChips.join("") + driversHtml;
       } else {
         document.getElementById("sel-headline").textContent = c.is_closed
           ? "此根 5 分 K 棒尚無文字直播紀錄"
@@ -845,20 +965,42 @@
       }
     }
 
-    // 啟動初次載入與自動倒數刷新
+    function formatCountdown(sec) {
+      const s = Math.max(0, Math.ceil(sec));
+      if (s >= 60) {
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        return `${m}分${String(r).padStart(2, "0")}秒`;
+      }
+      return `${s} 秒`;
+    }
+
+    // 啟動初次載入與「真實時鐘」5分K 對齊自動刷新（背景分頁不漂移、切回分頁立刻補同步）
     fetchLiveSnapshot(false);
     setInterval(() => {
       if (viewingDate !== "LIVE") {
         countdownEl.textContent = "歷史回顧模式（暫停自動刷新）";
         return;
       }
-      pollSecondsLeft -= 1;
-      if (pollSecondsLeft <= 0) {
+      if (isFetchingLive) {
+        countdownEl.textContent = "正在同步最新 5分K...";
+        return;
+      }
+      const leftSec = Math.ceil((nextSyncTargetMs - Date.now()) / 1000);
+      if (leftSec <= 0) {
         fetchLiveSnapshot(false);
       } else {
-        countdownEl.textContent = `${pollSecondsLeft} 秒後自動同步`;
+        countdownEl.textContent = `${nextSyncLabel || "自動同步"}：${formatCountdown(leftSec)}`;
       }
     }, 1000);
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && viewingDate === "LIVE" && !isFetchingLive) {
+        if (Date.now() >= nextSyncTargetMs - 3000) {
+          fetchLiveSnapshot(false);
+        }
+      }
+    });
   </script>
 </body>
 </html>
