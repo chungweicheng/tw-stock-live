@@ -640,7 +640,7 @@
       if (c.radar_summary && c.radar_summary.market_breadth) {
         const mb = c.radar_summary.market_breadth;
         if (mb.TSE && mb.OTC) {
-          metaParts.push(`騰落：上市 漲${mb.TSE.up}/跌${mb.TSE.down}（漲停${mb.TSE.limit_up}）｜上櫃 漲${mb.OTC.up}/跌${mb.OTC.down}（漲停${mb.OTC.limit_up}）`);
+          metaParts.push(`漲跌：上市 漲${mb.TSE.up}/跌${mb.TSE.down}（漲停${mb.TSE.limit_up}）｜上櫃 漲${mb.OTC.up}/跌${mb.OTC.down}（漲停${mb.OTC.limit_up}）`);
         }
       }
       if (metaParts.length > 0) {
