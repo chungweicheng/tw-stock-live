@@ -90,6 +90,9 @@
     .driver-chip.otc { border-color: var(--otc); color: #e9d5ff; }
     .driver-chip.alert-sell { border-color: #f59e0b; background: rgba(245, 158, 11, 0.14); color: #fde68a; }
     .driver-chip.alert-buy { border-color: #38bdf8; background: rgba(56, 189, 248, 0.14); color: #bae6fd; }
+    .driver-chip.alert-high { border-color: #ef4444; background: rgba(239, 68, 68, 0.16); color: #fecaca; }
+    .driver-chip.alert-low { border-color: #22c55e; background: rgba(34, 197, 94, 0.16); color: #bbf7d0; }
+    .driver-chip.alert-div { border-color: #ec4899; background: rgba(236, 72, 153, 0.16); color: #fbcfe8; }
 
     .timeline-header { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
     .timeline-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 4px; }
@@ -687,6 +690,28 @@
         fmtAlert(ta.strong_stock_large_sell, "⚠️ 強勢股大單賣出", "alert-sell");
         fmtAlert(ta.limit_down_opened, "⚡ 跌停打開", "alert-buy");
         fmtAlert(ta.weak_stock_large_buy, "⚡ 弱勢股大單買進", "alert-buy");
+        const ed = b.extremes_and_divergence || {};
+        if (ed.taiex && ed.taiex.new_high) {
+          alertChips.push(`<span class="driver-chip alert-high"><b>🔺 加權創當日新高</b>｜${Number(ed.taiex.bar_high).toLocaleString()}</span>`);
+        }
+        if (ed.taiex && ed.taiex.new_low) {
+          alertChips.push(`<span class="driver-chip alert-low"><b>🔻 加權創當日新低</b>｜${Number(ed.taiex.bar_low).toLocaleString()}</span>`);
+        }
+        (ed.futures_spot_divergence || []).forEach(dv => {
+          alertChips.push(`<span class="driver-chip alert-div"><b>🔀 期現背離</b>｜${dv.label}</span>`);
+        });
+        if (ed.futures_spot_sync) {
+          const sCls = ed.futures_spot_sync.includes("新高") ? "alert-high" : "alert-low";
+          alertChips.push(`<span class="driver-chip ${sCls}"><b>📌 ${ed.futures_spot_sync}</b></span>`);
+        }
+        if (ed.heavyweights_new_high && ed.heavyweights_new_high.length > 0) {
+          const names = ed.heavyweights_new_high.map(x => `${x.name}(${x.code})`).join("、");
+          alertChips.push(`<span class="driver-chip alert-high"><b>📈 權值創高</b>｜${names}</span>`);
+        }
+        if (ed.heavyweights_new_low && ed.heavyweights_new_low.length > 0) {
+          const names = ed.heavyweights_new_low.map(x => `${x.name}(${x.code})`).join("、");
+          alertChips.push(`<span class="driver-chip alert-low"><b>📉 權值創低</b>｜${names}</span>`);
+        }
 
         const driversHtml = (b.sector_drivers || []).map(d => {
           const isOtc = d.is_otc;
