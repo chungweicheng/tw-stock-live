@@ -58,14 +58,20 @@
     button.radar-btn:hover { background: #b91c1c; }
     select.date-picker { background: #1e293b; color: #f8fafc; border: 1px solid #475569; border-radius: 6px; padding: 4px 8px; font-size: 12px; cursor: pointer; }
 
-    .chart-section { background: #080d1a; border-bottom: 1px solid var(--border); padding: 8px 12px 6px 12px; display: flex; flex-direction: column; height: 235px; flex-shrink: 0; position: relative; }
+    /* 雙圖表並排區：電腦版左=大盤vs櫃買即時走勢、右=5分K；手機版上=即時走勢、下=5分K */
+    .charts-row { display: flex; background: #080d1a; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    .chart-panel { padding: 8px 10px 6px 10px; display: flex; flex-direction: column; height: 245px; min-width: 0; position: relative; }
+    .chart-panel.trend-panel { flex: 0 0 44%; border-right: 1px solid #1e293b; }
+    .chart-panel.kbar-panel { flex: 1 1 56%; }
     .chart-header { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); margin-bottom: 4px; flex-wrap: wrap; gap: 4px; }
+    .chart-legend { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .trend-title-group { display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 11px; }
+    .canvas-wrap { flex: 1; position: relative; width: 100%; overflow: hidden; }
+    canvas#kchart, canvas#trendchart { width: 100%; height: 100%; display: block; cursor: pointer; }
     .chart-tabs { display: inline-flex; gap: 4px; margin-right: 8px; }
     .chart-tab { background: #1e293b; color: #cbd5e1; border: 1px solid #334155; padding: 2px 8px; font-size: 11px; border-radius: 5px; cursor: pointer; }
     .chart-tab.active { background: #0284c7; color: #fff; border-color: #38bdf8; font-weight: 700; }
     .chart-tab.active.otc-tab { background: #7e22ce; border-color: #c084fc; }
-    .canvas-wrap { flex: 1; position: relative; width: 100%; overflow: hidden; }
-    canvas#kchart { width: 100%; height: 100%; display: block; cursor: pointer; }
 
     .lower-area { flex: 1; display: flex; flex-direction: column; overflow: hidden; padding: 10px 14px; gap: 10px; }
     .selected-panel { background: var(--card); border-radius: 10px; padding: 12px 14px; border-left: 4px solid var(--accent); box-shadow: 0 4px 12px rgba(0,0,0,0.3); flex-shrink: 0; }
@@ -126,9 +132,12 @@
     .news-tag a { color: #e2e8f0; text-decoration: none; }
     .news-tag a:hover { color: #38bdf8; text-decoration: underline; }
 
-    @media (max-width: 680px) {
+    @media (max-width: 860px) {
       body { height: auto; min-height: 100vh; overflow-y: auto; }
-      .chart-section { height: 210px; }
+      .charts-row { flex-direction: column; }
+      .chart-panel { height: 215px; }
+      .chart-panel.trend-panel { flex: none; border-right: none; border-bottom: 1px solid #1e293b; }
+      .chart-panel.kbar-panel { flex: none; }
       .lower-area { overflow: visible; }
       .timeline-list { max-height: 45vh; }
     }
@@ -180,21 +189,39 @@
     </div>
   </div>
 
-  <section class="chart-section">
-    <div class="chart-header">
-      <div style="display:flex; align-items:center; flex-wrap:wrap; gap:4px;">
-        <div class="chart-tabs">
-          <button id="tab-chart-tse" class="chart-tab active" onclick="setChartMode('TAIEX')">加權 5分K (IX0001)</button>
-          <button id="tab-chart-otc" class="chart-tab" onclick="setChartMode('OTC')">櫃買 5分K (IX0043)</button>
+  <!-- 雙圖表區：電腦版左=大盤vs櫃買即時走勢、右=5分K；手機版上=即時走勢、下=5分K -->
+  <div class="charts-row">
+    <section class="chart-panel trend-panel">
+      <div class="chart-header">
+        <div class="trend-title-group">
+          <b style="color:#f8fafc;">📈 即時走勢</b>
+          <span style="color:#38bdf8;">━ 大盤(左)</span>
+          <span style="color:#c084fc;">━ 櫃買(右)</span>
+          <span style="color:#94a3b8;">┄ 平盤</span>
         </div>
-        <span style="font-size:11px; color:#94a3b8;">（點擊任一根 K 棒切換該 5 分鐘文字直播）</span>
+        <span id="hover-trend" style="font-size:11px; color:#cbd5e1;">載入中...</span>
       </div>
-      <span id="hover-ohlc">滑鼠移至或點選 K 棒檢視 OHLC</span>
-    </div>
-    <div class="canvas-wrap">
-      <canvas id="kchart"></canvas>
-    </div>
-  </section>
+      <div class="canvas-wrap">
+        <canvas id="trendchart"></canvas>
+      </div>
+    </section>
+
+    <section class="chart-panel kbar-panel">
+      <div class="chart-header">
+        <div style="display:flex; align-items:center; flex-wrap:wrap; gap:4px;">
+          <div class="chart-tabs">
+            <button id="tab-chart-tse" class="chart-tab active" onclick="setChartMode('TAIEX')">加權 5分K (IX0001)</button>
+            <button id="tab-chart-otc" class="chart-tab" onclick="setChartMode('OTC')">櫃買 5分K (IX0043)</button>
+          </div>
+          <span style="font-size:11px; color:#94a3b8;">（點擊切換該 5 分鐘直播）</span>
+        </div>
+        <span id="hover-ohlc" class="chart-legend" style="font-size:11px;">滑鼠移至 K 棒檢視 OHLC</span>
+      </div>
+      <div class="canvas-wrap">
+        <canvas id="kchart"></canvas>
+      </div>
+    </section>
+  </div>
 
   <section class="lower-area">
     <div id="selected-panel" class="selected-panel">
@@ -509,6 +536,8 @@
       }
       candles = (snap.candles || []).slice().sort((a, b) => a.bucket_key.localeCompare(b.bucket_key));
       const t = snap.ticker || {};
+      currentTaiexPrevClose = t.taiex_prev_close ? Number(t.taiex_prev_close) : null;
+      currentOtcPrevClose = t.otc_prev_close ? Number(t.otc_prev_close) : null;
 
       if (t.taiex_price !== null && t.taiex_price !== undefined) {
         document.getElementById("taiex").textContent = Number(t.taiex_price).toLocaleString();
@@ -631,12 +660,6 @@
       `;
       const otcMetaEl = document.getElementById("sel-otc-meta");
       const metaParts = [];
-      if (c.otc_candle) {
-        const oc = c.otc_candle;
-        const oSign = oc.bar_change_pts >= 0 ? "+" : "";
-        const oDaySign = (oc.otc_change_pct || 0) >= 0 ? "+" : "";
-        metaParts.push(`櫃買(IX0043) 收 <b>${oc.close}</b>（本棒 ${oSign}${oc.bar_change_pts}｜當日 ${oDaySign}${oc.otc_change_pct ?? 0}%）`);
-      }
       if (c.radar_summary && c.radar_summary.market_breadth) {
         const mb = c.radar_summary.market_breadth;
         if (mb.TSE && mb.OTC) {
@@ -748,6 +771,7 @@
         ctx.textAlign = "center";
         ctx.fillText(isOtcMode ? "尚無櫃買指數 (IX0043) 5分K資料" : "等待最新 5 分 K 棒資料發布...", W / 2, H / 2);
         barHitBoxes = [];
+        drawTrendChart();
         return;
       }
 
@@ -810,7 +834,7 @@
           ctx.textAlign = "center";
           ctx.fillText(c.bucket_key, cx, H - 5);
         }
-      });
+      });      drawTrendChart();
     }
 
     canvas.addEventListener("mousemove", (e) => {
@@ -834,7 +858,337 @@
       const hit = barHitBoxes.find(b => x >= b.x1 && x <= b.x2);
       if (hit) selectCandle(hit.candle.bucket_key, true);
     });
-    window.addEventListener("resize", drawChart);
+    const trendCanvas = document.getElementById("trendchart");
+    const trendCtx = trendCanvas ? trendCanvas.getContext("2d") : null;
+    const hoverTrendEl = document.getElementById("hover-trend");
+    let trendHitBoxes = [];
+    let trendHoverIndex = -1;
+    let currentTaiexPrevClose = null;
+    let currentOtcPrevClose = null;
+
+    function _inferPrevCloses() {
+      let tPrev = (currentTaiexPrevClose && currentTaiexPrevClose > 0) ? Number(currentTaiexPrevClose) : null;
+      let oPrev = (currentOtcPrevClose && currentOtcPrevClose > 0) ? Number(currentOtcPrevClose) : null;
+
+      if (!tPrev && candles.length > 0) {
+        for (let i = candles.length - 1; i >= 0; i--) {
+          const c = candles[i];
+          if (c.close > 0 && c.taiex_change_pts !== undefined && c.taiex_change_pts !== null && Number(c.taiex_change_pts) !== 0) {
+            const cand = Number(c.close) - Number(c.taiex_change_pts);
+            if (cand > 0) { tPrev = cand; break; }
+          }
+        }
+        if (!tPrev && candles[0].open > 0) tPrev = Number(candles[0].open);
+      }
+
+      if (!oPrev && candles.length > 0) {
+        for (let i = candles.length - 1; i >= 0; i--) {
+          const oc = candles[i].otc_candle;
+          if (oc && oc.close > 0) {
+            if (oc.otc_change_pts !== undefined && oc.otc_change_pts !== null && Number(oc.otc_change_pts) !== 0) {
+              const cand = Number(oc.close) - Number(oc.otc_change_pts);
+              if (cand > 0) { oPrev = cand; break; }
+            }
+            if (oc.otc_change_pct !== undefined && oc.otc_change_pct !== null && Number(oc.otc_change_pct) !== 0) {
+              const denom = 1 + Number(oc.otc_change_pct) / 100;
+              if (denom > 0) { oPrev = Number(oc.close) / denom; break; }
+            }
+          }
+        }
+        if (!oPrev) {
+          const firstOtc = candles.find(c => c.otc_candle && c.otc_candle.open > 0);
+          if (firstOtc) oPrev = Number(firstOtc.otc_candle.open);
+        }
+      }
+      return { tPrev, oPrev };
+    }
+
+    function _formatTrendReadout(pt) {
+      if (!pt) return "";
+      const tCls = pt.tPct >= 0 ? "up" : "down";
+      const tSign = pt.tPct >= 0 ? "+" : "";
+      let html = `<b>${pt.bucket_key}</b> 大盤 ${Math.round(pt.tPrice).toLocaleString()} (<span class="${tCls}">${tSign}${pt.tPct.toFixed(2)}%</span>)`;
+      if (pt.oPrice !== null && pt.oPrice !== undefined) {
+        const oCls = pt.oPct >= 0 ? "up" : "down";
+        const oSign = pt.oPct >= 0 ? "+" : "";
+        html += ` ｜ 櫃買 ${Number(pt.oPrice).toFixed(2)} (<span class="${oCls}">${oSign}${pt.oPct.toFixed(2)}%</span>)`;
+      }
+      return html;
+    }
+
+    function drawTrendChart() {
+      if (!trendCanvas || !trendCtx) return;
+      const rect = trendCanvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      trendCanvas.width = Math.max(100, Math.floor(rect.width * dpr));
+      trendCanvas.height = Math.max(100, Math.floor(rect.height * dpr));
+      trendCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const W = rect.width;
+      const H = rect.height;
+      trendCtx.clearRect(0, 0, W, H);
+
+      const visible = candles.slice(-60);
+      if (visible.length === 0) {
+        trendCtx.fillStyle = "#64748b";
+        trendCtx.font = "12px Microsoft JhengHei";
+        trendCtx.textAlign = "center";
+        trendCtx.fillText("等待大盤與櫃買即時走勢資料...", W / 2, H / 2);
+        trendHitBoxes = [];
+        if (hoverTrendEl) hoverTrendEl.textContent = "等待報價";
+        return;
+      }
+
+      const { tPrev, oPrev } = _inferPrevCloses();
+      const hasOtc = visible.some(c => c.otc_candle && c.otc_candle.close > 0) && oPrev && oPrev > 0;
+
+      // 組裝對齊點序列（皆以昨收平盤為 0.00% 基準，左右雙軸精準對齊，一眼看出彼此強弱與紅綠盤）
+      const pts = [];
+      // 若開盤首棒存在，於最左側補一個起點（09:00 開盤價）讓單一根 K 棒也能畫出線段
+      const firstC = visible[0];
+      if (visible.length === 1 && tPrev > 0) {
+        const fOpenT = Number(firstC.open);
+        const fOpenO = (hasOtc && firstC.otc_candle) ? Number(firstC.otc_candle.open) : null;
+        pts.push({
+          bucket_key: firstC.bucket_key,
+          isSyntheticOpen: true,
+          tPrice: fOpenT,
+          tPct: ((fOpenT - tPrev) / tPrev) * 100,
+          oPrice: fOpenO,
+          oPct: (fOpenO !== null && oPrev > 0) ? ((fOpenO - oPrev) / oPrev) * 100 : null,
+        });
+      }
+      visible.forEach(c => {
+        const tp = Number(c.close);
+        const tPct = (tPrev && tPrev > 0) ? ((tp - tPrev) / tPrev) * 100 : 0;
+        let op = null;
+        let oPct = null;
+        if (hasOtc && c.otc_candle && c.otc_candle.close > 0) {
+          op = Number(c.otc_candle.close);
+          oPct = ((op - oPrev) / oPrev) * 100;
+        }
+        pts.push({
+          bucket_key: c.bucket_key,
+          isSyntheticOpen: false,
+          tPrice: tp,
+          tPct: tPct,
+          oPrice: op,
+          oPct: oPct,
+        });
+      });
+
+      const padLeft = 56;
+      const padRight = hasOtc ? 46 : 16;
+      const padTop = 14;
+      const padBottom = 26;
+      const plotW = Math.max(40, W - padLeft - padRight);
+      const plotH = Math.max(40, H - padTop - padBottom);
+
+      // 共用漲跌幅比例尺（強制包含 0% 平盤基準線，並略加留白）
+      let rawMin = 0;
+      let rawMax = 0;
+      pts.forEach(p => {
+        if (p.tPct < rawMin) rawMin = p.tPct;
+        if (p.tPct > rawMax) rawMax = p.tPct;
+        if (p.oPct !== null) {
+          if (p.oPct < rawMin) rawMin = p.oPct;
+          if (p.oPct > rawMax) rawMax = p.oPct;
+        }
+      });
+      const span = Math.max(0.4, rawMax - rawMin);
+      const padPct = Math.max(0.08, span * 0.18);
+      const minPct = Math.min(-0.1, rawMin) - padPct;
+      const maxPct = Math.max(0.1, rawMax) + padPct;
+
+      const yOfPct = (pct) => padTop + ((maxPct - pct) / (maxPct - minPct)) * plotH;
+      const xOfIdx = (idx) => pts.length <= 1
+        ? padLeft + plotW / 2
+        : padLeft + (plotW * idx) / (pts.length - 1);
+
+      const yZero = yOfPct(0);
+
+      // 紅盤區（平盤以上）與綠盤區（平盤以下）微底色，一眼辨識漲跌區域
+      if (yZero > padTop) {
+        trendCtx.fillStyle = "rgba(239, 68, 68, 0.045)";
+        trendCtx.fillRect(padLeft, padTop, plotW, Math.min(plotH, yZero - padTop));
+      }
+      if (yZero < padTop + plotH) {
+        const yStart = Math.max(padTop, yZero);
+        trendCtx.fillStyle = "rgba(34, 197, 94, 0.045)";
+        trendCtx.fillRect(padLeft, yStart, plotW, padTop + plotH - yStart);
+      }
+
+      // 水平格線 ＋ 左側大盤座標（天藍） ＋ 右側櫃買座標（亮紫）
+      trendCtx.strokeStyle = "#1e293b";
+      trendCtx.lineWidth = 1;
+      trendCtx.font = "10px monospace";
+      for (let i = 0; i <= 4; i++) {
+        const y = padTop + (plotH / 4) * i;
+        const pctVal = maxPct - ((maxPct - minPct) / 4) * i;
+        trendCtx.beginPath();
+        trendCtx.moveTo(padLeft, y);
+        trendCtx.lineTo(W - padRight, y);
+        trendCtx.stroke();
+
+        // 左軸：大盤點位
+        if (tPrev && tPrev > 0) {
+          const tVal = tPrev * (1 + pctVal / 100);
+          trendCtx.fillStyle = "#7dd3fc";
+          trendCtx.textAlign = "right";
+          trendCtx.fillText(Math.round(tVal).toLocaleString(), padLeft - 5, y + 3.5);
+        }
+        // 右軸：櫃買點位
+        if (hasOtc && oPrev && oPrev > 0) {
+          const oVal = oPrev * (1 + pctVal / 100);
+          trendCtx.fillStyle = "#d8b4fe";
+          trendCtx.textAlign = "left";
+          trendCtx.fillText(oVal.toFixed(1), W - padRight + 5, y + 3.5);
+        }
+      }
+
+      // 0% 昨收平盤基準虛線
+      if (yZero >= padTop && yZero <= padTop + plotH) {
+        trendCtx.save();
+        trendCtx.setLineDash([4, 3]);
+        trendCtx.strokeStyle = "rgba(226, 232, 240, 0.55)";
+        trendCtx.lineWidth = 1;
+        trendCtx.beginPath();
+        trendCtx.moveTo(padLeft, yZero);
+        trendCtx.lineTo(W - padRight, yZero);
+        trendCtx.stroke();
+        trendCtx.restore();
+
+        trendCtx.fillStyle = "rgba(226, 232, 240, 0.72)";
+        trendCtx.font = "9px Microsoft JhengHei";
+        trendCtx.textAlign = "left";
+        trendCtx.fillText("平盤", padLeft + 3, Math.max(padTop + 9, yZero - 3));
+      }
+
+      // 記錄點擊與懸停命中區
+      trendHitBoxes = [];
+      const halfStep = pts.length > 1 ? (plotW / (pts.length - 1)) / 2 : plotW / 2;
+      pts.forEach((p, idx) => {
+        const cx = xOfIdx(idx);
+        trendHitBoxes.push({ x1: cx - halfStep, x2: cx + halfStep, pt: p, index: idx });
+      });
+
+      // 標示目前選定 K 棒或懸停位置的垂直對齊線
+      const activeIdx = trendHoverIndex >= 0
+        ? trendHoverIndex
+        : pts.findIndex(p => !p.isSyntheticOpen && p.bucket_key === selectedKey);
+      if (activeIdx >= 0 && activeIdx < pts.length) {
+        const ax = xOfIdx(activeIdx);
+        trendCtx.save();
+        trendCtx.setLineDash([2, 2]);
+        trendCtx.strokeStyle = "rgba(56, 189, 248, 0.55)";
+        trendCtx.lineWidth = 1;
+        trendCtx.beginPath();
+        trendCtx.moveTo(ax, padTop);
+        trendCtx.lineTo(ax, padTop + plotH);
+        trendCtx.stroke();
+        trendCtx.restore();
+      }
+
+      // 畫大盤走勢線（天藍色 #38bdf8）
+      trendCtx.strokeStyle = "#38bdf8";
+      trendCtx.lineWidth = 2.2;
+      trendCtx.lineJoin = "round";
+      trendCtx.beginPath();
+      pts.forEach((p, idx) => {
+        const x = xOfIdx(idx);
+        const y = yOfPct(p.tPct);
+        if (idx === 0) trendCtx.moveTo(x, y);
+        else trendCtx.lineTo(x, y);
+      });
+      trendCtx.stroke();
+
+      // 畫櫃買走勢線（亮紫色 #c084fc）
+      if (hasOtc) {
+        trendCtx.strokeStyle = "#c084fc";
+        trendCtx.lineWidth = 2.2;
+        trendCtx.lineJoin = "round";
+        trendCtx.beginPath();
+        let started = false;
+        pts.forEach((p, idx) => {
+          if (p.oPct === null) return;
+          const x = xOfIdx(idx);
+          const y = yOfPct(p.oPct);
+          if (!started) { trendCtx.moveTo(x, y); started = true; }
+          else trendCtx.lineTo(x, y);
+        });
+        trendCtx.stroke();
+      }
+
+      // 端點與選中點圓標（以紅/綠標示該點位在平盤上或下）
+      const drawDot = (x, y, pct, ringColor, r) => {
+        trendCtx.beginPath();
+        trendCtx.arc(x, y, r, 0, Math.PI * 2);
+        trendCtx.fillStyle = pct >= 0 ? "#ef4444" : "#22c55e";
+        trendCtx.fill();
+        trendCtx.lineWidth = 1.6;
+        trendCtx.strokeStyle = ringColor;
+        trendCtx.stroke();
+      };
+
+      const lastPt = pts[pts.length - 1];
+      const lastX = xOfIdx(pts.length - 1);
+      drawDot(lastX, yOfPct(lastPt.tPct), lastPt.tPct, "#38bdf8", 3.8);
+      if (hasOtc && lastPt.oPct !== null) {
+        drawDot(lastX, yOfPct(lastPt.oPct), lastPt.oPct, "#c084fc", 3.8);
+      }
+
+      if (activeIdx >= 0 && activeIdx < pts.length && activeIdx !== pts.length - 1) {
+        const ap = pts[activeIdx];
+        const ax = xOfIdx(activeIdx);
+        drawDot(ax, yOfPct(ap.tPct), ap.tPct, "#ffffff", 4.2);
+        if (hasOtc && ap.oPct !== null) {
+          drawDot(ax, yOfPct(ap.oPct), ap.oPct, "#ffffff", 4.2);
+        }
+      }
+
+      // X 軸時間刻度
+      const realPts = pts.map((p, i) => ({ p, i })).filter(x => !x.p.isSyntheticOpen);
+      const step = realPts.length > 36 ? 8 : (realPts.length > 18 ? 4 : (realPts.length > 8 ? 2 : 1));
+      trendCtx.font = "10px monospace";
+      trendCtx.textAlign = "center";
+      realPts.forEach(({ p, i }, rIdx) => {
+        const isSel = p.bucket_key === selectedKey;
+        if (rIdx % step === 0 || rIdx === realPts.length - 1 || isSel) {
+          trendCtx.fillStyle = isSel ? "#38bdf8" : "#94a3b8";
+          trendCtx.fillText(p.bucket_key, xOfIdx(i), H - 6);
+        }
+      });
+
+      // 更新上方走勢讀數（懸停優先，否則顯示目前選定或最新一點）
+      if (hoverTrendEl) {
+        const showPt = (activeIdx >= 0 && activeIdx < pts.length) ? pts[activeIdx] : lastPt;
+        hoverTrendEl.innerHTML = _formatTrendReadout(showPt);
+      }
+    }
+
+    if (trendCanvas) {
+      trendCanvas.addEventListener("mousemove", (e) => {
+        const rect = trendCanvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const hit = trendHitBoxes.find(b => x >= b.x1 && x <= b.x2);
+        trendHoverIndex = hit ? hit.index : -1;
+        drawTrendChart();
+      });
+      trendCanvas.addEventListener("mouseleave", () => {
+        trendHoverIndex = -1;
+        drawTrendChart();
+      });
+      trendCanvas.addEventListener("click", (e) => {
+        const rect = trendCanvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const hit = trendHitBoxes.find(b => x >= b.x1 && x <= b.x2);
+        if (hit && hit.pt && hit.pt.bucket_key) {
+          selectCandle(hit.pt.bucket_key, true);
+        }
+      });
+    }
+
+    window.addEventListener("resize", () => { drawChart(); drawTrendChart(); });
 
     function speakText(text) {
       if (document.getElementById("tts-toggle").checked && "speechSynthesis" in window && text) {
