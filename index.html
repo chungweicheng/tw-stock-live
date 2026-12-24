@@ -84,7 +84,12 @@
     .ohlc-row { font-size: 12px; color: #cbd5e1; display: flex; gap: 8px; flex-wrap: wrap; }
     .otc-sub-meta { font-size: 11px; color: #d8b4fe; margin-top: 4px; }
     .selected-headline { font-size: 16px; font-weight: 700; color: #fff; margin: 6px 0; line-height: 1.4; }
-    .selected-body { font-size: 14px; line-height: 1.65; color: #e2e8f0; }
+    .selected-body { font-size: 14px; line-height: 1.7; color: #e2e8f0; white-space: pre-line; max-height: 230px; overflow-y: auto; padding-right: 4px; }
+    .selected-panel.daily-summary-card { border-left-color: #f59e0b; background: linear-gradient(135deg, #1e293b 0%, #1c1917 100%); }
+    .tl-item.daily-summary-item { background: linear-gradient(90deg, rgba(245, 158, 11, 0.16), #131c31 70%); border-color: #b45309; border-left-color: #f59e0b; }
+    .tl-item.daily-summary-item.active { border-color: #fbbf24; box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.45); }
+    button.summary-btn { background: #b45309; font-weight: 700; }
+    button.summary-btn:hover { background: #92400e; }
     .drivers-row { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
     .driver-chip { font-size: 11px; background: #0f172a; border: 1px solid #334155; color: #cbd5e1; padding: 3px 8px; border-radius: 6px; }
     .driver-chip.otc { border-color: var(--otc); color: #e9d5ff; }
@@ -187,6 +192,7 @@
     </div>
     <div class="btn-group">
       <button id="follow-btn" class="follow-on" onclick="toggleAutoFollow()">鎖定最新K棒：開</button>
+      <button id="daily-summary-btn" class="summary-btn" style="display:none;" onclick="selectCandle('DAILY_SUMMARY', true)">📝 13:45盤後總結</button>
       <button class="secondary" onclick="showPremarketInfo()">📰 當日美股與新聞</button>
       <button class="accent-btn" id="manual-refresh-btn" onclick="fetchLiveSnapshot(true)">🔄 立即刷新</button>
     </div>
@@ -307,6 +313,7 @@
     let liveSnapshot = null;
     let currentData = null;
     let candles = [];
+    let currentDailySummary = null;
     let viewingDate = "LIVE";
     let chartMode = "TAIEX";
     let radarTab = "gainers";
@@ -598,12 +605,19 @@
         document.getElementById("breadth-items").innerHTML = `<span class="b-chip">該日期無全市場廣度快照紀錄</span>`;
       }
 
-      if (candles.length > 0) {
-        if ((allowAutoFollow && autoFollow) || !selectedKey || !candles.some(c => c.bucket_key === selectedKey)) {
-          selectedKey = candles[candles.length - 1].bucket_key;
+      currentDailySummary = snap.daily_summary || null;
+      const dsBtn = document.getElementById("daily-summary-btn");
+      if (dsBtn) dsBtn.style.display = currentDailySummary ? "inline-block" : "none";
+
+      if (currentDailySummary && ((allowAutoFollow && autoFollow) || !selectedKey || selectedKey === "DAILY_SUMMARY")) {
+        selectedKey = "DAILY_SUMMARY";
+      } else if (candles.length > 0) {
+        const keyValid = selectedKey === "DAILY_SUMMARY" ? !!currentDailySummary : candles.some(c => c.bucket_key === selectedKey);
+        if ((allowAutoFollow && autoFollow) || !selectedKey || !keyValid) {
+          selectedKey = currentDailySummary ? "DAILY_SUMMARY" : candles[candles.length - 1].bucket_key;
         }
       } else {
-        selectedKey = null;
+        selectedKey = currentDailySummary ? "DAILY_SUMMARY" : null;
       }
 
       renderSelectedPanel();
@@ -618,14 +632,16 @@
       autoFollow = !autoFollow;
       followBtn.textContent = `鎖定最新K棒：${autoFollow ? "開" : "關"}`;
       followBtn.className = autoFollow ? "follow-on" : "follow-off";
-      if (autoFollow && candles.length > 0) {
-        selectCandle(candles[candles.length - 1].bucket_key, false);
+      if (autoFollow) {
+        if (currentDailySummary) selectCandle("DAILY_SUMMARY", false);
+        else if (candles.length > 0) selectCandle(candles[candles.length - 1].bucket_key, false);
       }
     }
 
     function selectCandle(bucketKey, pauseFollow = true) {
       selectedKey = bucketKey;
-      if (pauseFollow && candles.length > 0 && bucketKey !== candles[candles.length - 1].bucket_key) {
+      const latestKey = currentDailySummary ? "DAILY_SUMMARY" : (candles.length > 0 ? candles[candles.length - 1].bucket_key : null);
+      if (pauseFollow && latestKey && bucketKey !== latestKey) {
         autoFollow = false;
         followBtn.textContent = "鎖定最新K棒：關";
         followBtn.className = "follow-off";
@@ -635,9 +651,60 @@
       drawChart();
     }
 
+    function _renderDailySummaryPanel(ds, isLocal = true) {
+      const panel = document.getElementById("selected-panel");
+      panel.className = "selected-panel daily-summary-card";
+      const simTag = ds.is_simulation ? " [模擬預覽]" : "";
+      document.getElementById("sel-range").textContent = `📝 13:45 全日盤後總結｜${ds.trade_date || ""}${simTag}`;
+
+      const tChg = Number(ds.taiex_change || 0);
+      const tCls = tChg >= 0 ? "up" : "down";
+      const tSign = tChg >= 0 ? "+" : "";
+      const oChg = Number(ds.otc_change || 0);
+      const oCls = oChg >= 0 ? "up" : "down";
+      const oSign = oChg >= 0 ? "+" : "";
+      const tCloseTxt = ds.taiex_close ? Number(ds.taiex_close).toLocaleString() : "--";
+      const oCloseTxt = ds.otc_close ? Number(ds.otc_close).toFixed(2) : "--";
+      const spreadTxt = ds.spread_label ? ` ｜ 期現 <b>${ds.spread_label}</b>` : "";
+      document.getElementById("sel-ohlc").innerHTML = `
+        <span>加權收 <b>${tCloseTxt}</b> (<span class="${tCls}">${tSign}${tChg} / ${tSign}${ds.taiex_change_pct ?? 0}%</span>)</span>
+        <span>櫃買收 <b>${oCloseTxt}</b> (<span class="${oCls}">${oSign}${oChg} / ${oSign}${ds.otc_change_pct ?? 0}%</span>)</span>
+        <span>${spreadTxt}</span>
+      `;
+      const otcMetaEl = document.getElementById("sel-otc-meta");
+      const metaParts = [];
+      if (ds.txf_close) metaParts.push(`台指期 13:45 收 ${Number(ds.txf_close).toLocaleString()} 點（${ds.spread_label || ""}）`);
+      if (ds.generated_at) metaParts.push(`產出時間 ${ds.generated_at}`);
+      if (ds.summary_text) metaParts.push(`約 ${ds.summary_text.replace(/\s+/g, "").length} 字`);
+      otcMetaEl.style.display = metaParts.length ? "block" : "none";
+      otcMetaEl.textContent = metaParts.join("　｜　");
+
+      document.getElementById("sel-headline").textContent = ds.headline || "今日台股全日盤後總結";
+      document.getElementById("sel-body").textContent = ds.summary_text || "";
+      const chips = [];
+      if (ds.strong_sectors && ds.strong_sectors.length > 0) {
+        chips.push(`<span class="driver-chip alert-high"><b>🔥 今日強勢族群</b>｜${ds.strong_sectors.join("、")}</span>`);
+      }
+      if (ds.weak_sectors && ds.weak_sectors.length > 0) {
+        chips.push(`<span class="driver-chip alert-low"><b>❄️ 今日弱勢族群</b>｜${ds.weak_sectors.join("、")}</span>`);
+      }
+      if (ds.spread_label && ds.txf_close) {
+        chips.push(`<span class="driver-chip alert-buy"><b>⚖️ 收盤價差</b>｜${ds.spread_label}</span>`);
+      }
+      if (isLocal && (viewingDate === "LIVE" || viewingDate === todayDateStr)) {
+        chips.push(`<button class="secondary" style="font-size:11px; padding:3px 8px;" onclick="generateDailySummaryNow(true)">🔄 重新產出總結</button>`);
+      }
+      document.getElementById("sel-drivers").innerHTML = chips.join("");
+    }
+
     function renderSelectedPanel() {
+      if (selectedKey === "DAILY_SUMMARY" && currentDailySummary) {
+        _renderDailySummaryPanel(currentDailySummary, false);
+        return;
+      }
       const c = candles.find(item => item.bucket_key === selectedKey);
       const panel = document.getElementById("selected-panel");
+
       if (!c) {
         document.getElementById("sel-range").textContent = "等待開盤或主播發布";
         document.getElementById("sel-headline").textContent = "目前尚無 5 分 K 棒紀錄";
@@ -734,8 +801,25 @@
     function renderTimeline() {
       const dateLbl = (currentData && currentData.trade_date) ? currentData.trade_date : "";
       candleCountEl.textContent = `${dateLbl}｜共 ${candles.length} 根 5分K`;
+      let summaryItemHtml = "";
+      if (currentDailySummary) {
+        const ds = currentDailySummary;
+        const isActive = selectedKey === "DAILY_SUMMARY" ? "active" : "";
+        const tChg = Number(ds.taiex_change || 0);
+        const tCls = tChg >= 0 ? "up" : "down";
+        const tSign = tChg >= 0 ? "+" : "";
+        summaryItemHtml = `
+          <div class="tl-item daily-summary-item ${isActive}" onclick="selectCandle('DAILY_SUMMARY', true)">
+            <div class="tl-top">
+              <span><b>📝 13:45 全日盤後總結</b> ｜ 加權收 ${ds.taiex_close ? Number(ds.taiex_close).toLocaleString() : "--"} (<span class="${tCls}">${tSign}${tChg}</span>) ｜ ${ds.spread_label || ""}</span>
+              <span style="color:#fbbf24; font-weight:700;">盤後總評</span>
+            </div>
+            <div class="tl-title">${ds.headline || "今日加權與櫃買盤後全日總結"}</div>
+          </div>
+        `;
+      }
       const reversed = [...candles].reverse();
-      timelineListEl.innerHTML = reversed.map(c => {
+      timelineListEl.innerHTML = summaryItemHtml + reversed.map(c => {
         const b = c.broadcast;
         const mood = b ? (b.market_mood || "neutral") : "neutral";
         const isActive = c.bucket_key === selectedKey ? "active" : "";
