@@ -1407,7 +1407,7 @@
         <span>上市 <b class="up">${t.up || 0}↑</b>/<b class="down">${t.down || 0}↓</b>(停${t.limit_up || 0}/${t.limit_down || 0}) ｜ 上櫃 <b class="up">${o.up || 0}↑</b>/<b class="down">${o.down || 0}↓</b>(停${o.limit_up || 0}/${o.limit_down || 0})</span>
       `;
       const clusters = radarTab === "losers" ? (radar.losers_clusters || []) : (radar.gainers_clusters || []);
-      const clLabel = radarTab === "losers" ? "弱勢聚類：" : "強勢聚類：";
+      const clLabel = radarTab === "losers" ? "弱勢族群：" : "強勢族群：";
       clEl.innerHTML = clusters.length > 0
         ? `<span style="color:#94a3b8; align-self:center;">${clLabel}</span>` + clusters.map(c =>
             `<span class="cluster-pill"><b>${c.sector}</b> (${c.count}檔) ${c.examples ? "· " + c.examples.join("、") : ""}</span>`
